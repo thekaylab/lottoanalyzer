@@ -273,7 +273,7 @@
         <div class="page-header">
           <div class="page-header-text">
             <h1 class="page-title">대시보드</h1>
-            <p class="page-subtitle">최신 로또 데이터와 AI 분석 결과를 한눈에 확인하세요</p>
+            <p class="page-subtitle">최신 당첨번호와 다음 회차 추천을 확인하세요</p>
           </div>
           <div class="page-header-meta">
             <span class="round-badge">제 <strong id="current-round">—</strong> 회차</span>
@@ -417,73 +417,14 @@
                     <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/>
                   </svg>
                 </span>
-                <h2 id="card3-title" class="card-title">AI 추천번호</h2>
+                <h2 id="card3-title" class="card-title">주간 추천 5세트</h2>
               </div>
-              <span class="card-badge card-badge--ai">AI</span>
+              <span id="weekly-target" class="card-badge card-badge--ai"></span>
             </div>
 
             <div class="card-body">
               <!-- 추천 세트 목록 -->
-              <div class="recommend-sets" aria-label="AI 추천 번호 세트">
-
-                <div class="recommend-set">
-                  <span class="set-label">A세트</span>
-                  <div class="set-balls" role="list" aria-label="A세트 추천 번호">
-                    <div class="lotto-ball ball--yellow" role="listitem">7</div>
-                    <div class="lotto-ball ball--blue" role="listitem">13</div>
-                    <div class="lotto-ball ball--red" role="listitem">25</div>
-                    <div class="lotto-ball ball--gray" role="listitem">34</div>
-                    <div class="lotto-ball ball--gray" role="listitem">39</div>
-                    <div class="lotto-ball ball--green" role="listitem">43</div>
-                  </div>
-                  <div class="set-score">
-                    <span class="score-label">적중 예상</span>
-                    <span class="score-bar" aria-hidden="true">
-                      <span class="score-fill" style="width: 78%"></span>
-                    </span>
-                    <span class="score-value">78%</span>
-                  </div>
-                </div>
-
-                <div class="recommend-set">
-                  <span class="set-label">B세트</span>
-                  <div class="set-balls" role="list" aria-label="B세트 추천 번호">
-                    <div class="lotto-ball ball--yellow" role="listitem">4</div>
-                    <div class="lotto-ball ball--blue" role="listitem">16</div>
-                    <div class="lotto-ball ball--blue" role="listitem">20</div>
-                    <div class="lotto-ball ball--red" role="listitem">28</div>
-                    <div class="lotto-ball ball--gray" role="listitem">37</div>
-                    <div class="lotto-ball ball--green" role="listitem">45</div>
-                  </div>
-                  <div class="set-score">
-                    <span class="score-label">적중 예상</span>
-                    <span class="score-bar" aria-hidden="true">
-                      <span class="score-fill" style="width: 65%"></span>
-                    </span>
-                    <span class="score-value">65%</span>
-                  </div>
-                </div>
-
-                <div class="recommend-set">
-                  <span class="set-label">C세트</span>
-                  <div class="set-balls" role="list" aria-label="C세트 추천 번호">
-                    <div class="lotto-ball ball--yellow" role="listitem">1</div>
-                    <div class="lotto-ball ball--yellow" role="listitem">9</div>
-                    <div class="lotto-ball ball--red" role="listitem">23</div>
-                    <div class="lotto-ball ball--red" role="listitem">30</div>
-                    <div class="lotto-ball ball--gray" role="listitem">36</div>
-                    <div class="lotto-ball ball--green" role="listitem">41</div>
-                  </div>
-                  <div class="set-score">
-                    <span class="score-label">적중 예상</span>
-                    <span class="score-bar" aria-hidden="true">
-                      <span class="score-fill" style="width: 55%"></span>
-                    </span>
-                    <span class="score-value">55%</span>
-                  </div>
-                </div>
-
-              </div>
+              <div class="recommend-sets" aria-label="주간 추천 5세트" aria-live="polite"></div>
             </div>
           </article>
 
@@ -727,65 +668,14 @@
                     <path d="M14 12a2 2 0 012-2h2a2 2 0 012 2 2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                   </svg>
                 </span>
-                <h2 id="card7-title" class="card-title">AI 추천 사유</h2>
+                <h2 id="card7-title" class="card-title">이번 주 선정 근거</h2>
               </div>
-              <span class="card-badge card-badge--ai">GPT 분석</span>
             </div>
 
             <div class="card-body">
-              <!-- AI 분석 요약 -->
-              <div class="ai-summary-box">
-                <div class="ai-avatar" aria-hidden="true">🤖</div>
-                <blockquote class="ai-quote">
-                  "최근 50회차 데이터를 분석한 결과, <strong>34번</strong>이 가장 높은 출현 빈도를 보이며,
-                  <strong>18번</strong>과 함께 연속 출현 패턴이 확인됩니다. 홀짝 비율은 3:3이
-                  가장 많이 당첨되었고, 번호 합계 <strong>130~170</strong> 범위에서 1등이 집중 발생했습니다."
-                </blockquote>
-              </div>
-
-              <!-- 추천 근거 태그 -->
-              <div class="ai-reason-tags" aria-label="추천 근거 태그">
-                <div class="reason-tag reason-tag--hot">
-                  <span class="tag-icon" aria-hidden="true">🔥</span>
-                  <span>34번 최다 출현</span>
-                </div>
-                <div class="reason-tag reason-tag--pattern">
-                  <span class="tag-icon" aria-hidden="true">📈</span>
-                  <span>18번 상승 트렌드</span>
-                </div>
-                <div class="reason-tag reason-tag--balance">
-                  <span class="tag-icon" aria-hidden="true">⚖️</span>
-                  <span>홀짝 3:3 균형</span>
-                </div>
-                <div class="reason-tag reason-tag--sum">
-                  <span class="tag-icon" aria-hidden="true">🔢</span>
-                  <span>합계 147 (적정)</span>
-                </div>
-                <div class="reason-tag reason-tag--cold">
-                  <span class="tag-icon" aria-hidden="true">❄️</span>
-                  <span>11번 장기 미출현</span>
-                </div>
-                <div class="reason-tag reason-tag--range">
-                  <span class="tag-icon" aria-hidden="true">🎯</span>
-                  <span>전 범위 분산</span>
-                </div>
-              </div>
-
-              <!-- 통계 인사이트 리스트 -->
-              <ul class="ai-insights" aria-label="AI 분석 인사이트">
-                <li class="insight-item">
-                  <span class="insight-num" aria-hidden="true">01</span>
-                  <p>최근 10회차 중 <strong>7회</strong> 이상 짝수가 3개 포함된 조합이 당첨</p>
-                </li>
-                <li class="insight-item">
-                  <span class="insight-num" aria-hidden="true">02</span>
-                  <p>번호 합계가 <strong>100~180</strong> 구간에서 당첨 확률 <strong>68%</strong></p>
-                </li>
-                <li class="insight-item">
-                  <span class="insight-num" aria-hidden="true">03</span>
-                  <p>연속 번호 패턴(예: 13-14)은 최근 1년간 <strong>43%</strong>의 당첨회차에 등장</p>
-                </li>
-              </ul>
+              <p id="weekly-basis" class="ai-quote"></p>
+              <p id="weekly-weights" class="result-reason"></p>
+              <p id="weekly-selection" class="result-reason"></p>
             </div>
           </article>
 
@@ -948,7 +838,7 @@
         <div class="page-header">
           <div class="page-header-text">
             <h1 class="page-title">추천 번호</h1>
-            <p class="page-subtitle">통계 기반 번호 추천 — 당첨 보장이 아닌 참고용입니다</p>
+            <p id="rec-basis" class="page-subtitle">당첨 이력을 불러오고 있습니다.</p>
           </div>
         </div>
 

@@ -37,7 +37,7 @@ window.LottoRecommend = (function () {
   var ALL_NUMBERS   = Array.from({ length: 45 }, function (_, i) { return i + 1; });
 
   var ALGOS = [
-    { key: 'ai-mix',    label: 'AI Mix',       icon: '🤖', desc: '7가지 통계 복합 분석' },
+    { key: 'ai-mix',    label: '주간 분석',     icon: '📈', desc: '누적·최근 52회 비교' },
     { key: 'frequency', label: '출현빈도',      icon: '📊', desc: '자주 나온 번호 우선'  },
     { key: 'balanced',  label: '균형형',        icon: '⚖️', desc: '홀짝·구간 균형 최적' },
     { key: 'absent',    label: '미출현',        icon: '❄️', desc: '오래 쉰 번호 우선'   },
@@ -136,6 +136,11 @@ window.LottoRecommend = (function () {
     _renderFavorites();
     _renderHistory();
     _bindEvents();
+    if (_data.length) {
+      var basis = document.getElementById('rec-basis');
+      if (basis) basis.textContent = _data[0].round + '회까지 분석 · ' + (_data[0].round + 1) + '회 추천';
+      if (_state.algorithm === 'ai-mix') _generate({ preview: true });
+    }
   }
 
 
@@ -380,12 +385,14 @@ window.LottoRecommend = (function () {
       var date     = _formatDateShort(entry.timestamp);
       var algoInfo = _algoInfo(entry.algorithm);
       var isFirst  = eIdx === 0;
+      var target = entry.targetRound ? _data.find(function (r) { return r.round === entry.targetRound; }) : null;
+      var roundLabel = entry.targetRound ? entry.targetRound + '회 · ' : '';
 
       html += '<details class="hist-item"' + (isFirst ? ' open' : '') + '>'
         + '<summary class="hist-summary">'
         + '<div class="hist-summary-left">'
         + '<span class="fav-algo-badge">' + algoInfo.icon + ' ' + algoInfo.label + '</span>'
-        + '<span class="hist-meta">' + entry.sets.length + '세트 · ' + date + '</span>'
+        + '<span class="hist-meta">' + roundLabel + entry.sets.length + '세트 · ' + date + '</span>'
         + '</div>'
         + '<span class="hist-chevron">▾</span>'
         + '</summary>'
@@ -400,6 +407,7 @@ window.LottoRecommend = (function () {
           + _renderBalls(set.numbers, entry.pinned || [], [])
           + '</div>'
           + pinnedMark
+          + (target ? '<span class="hist-pin">본번호 ' + set.numbers.filter(function (n) { return target.numbers.includes(n); }).length + '개 일치</span>' : '')
           + '<button class="btn-copy-small" data-copy="' + set.numbers.join(',') + '">📋</button>'
           + '</div>';
       });
@@ -463,10 +471,10 @@ window.LottoRecommend = (function () {
     });
 
     // ── 번호 생성 ──
-    _on('rec-generate-btn', 'click', _generate);
+    _on('rec-generate-btn', 'click', function () { _generate(); });
 
     // ── 전체 다시 생성 ──
-    _on('rec-regen-all-btn', 'click', _generate);
+    _on('rec-regen-all-btn', 'click', function () { _generate({ alternate: true }); });
 
     // ── 결과 액션 (복사/즐겨찾기/재생성) ──
     _on('rec-results', 'click', function (e) {
@@ -554,7 +562,7 @@ window.LottoRecommend = (function () {
   // 생성
   // ─────────────────────────────────────────────────────────────
 
-  function _generate() {
+  function _generate(action) {
     var Pred = window.LottoPrediction;
     if (!Pred) { _toast('추천 모듈을 찾을 수 없습니다.', 'error'); return; }
 
@@ -568,20 +576,39 @@ window.LottoRecommend = (function () {
     }
 
     var options = { pinned: _state.pinned.slice(), excluded: _state.excluded.slice(), count: _state.setCount };
-    var result  = _runAlgo(options);
+    if (action && action.alternate) options.skipSets = _state.results.map(function (set) { return set.numbers; });
+    var result = _runAlgo(options);
     if (!result) return;
+    if (action && action.alternate && result.type === 'ai-mix' && result.sets.length && result.sets.length < options.count) {
+      var remaining = Pred.generateAIMix(_data, {
+        count: options.count - result.sets.length, pinned: options.pinned, excluded: options.excluded,
+        keepSets: result.sets.map(function (set) { return set.numbers; })
+      });
+      result.sets = result.sets.concat(remaining.sets);
+    }
+    if (!result.sets.length) {
+      _toast('현재 조건에서 만들 수 있는 다른 조합이 없습니다.', 'info');
+      return;
+    }
 
     _state.results = result.sets;
     _renderResults(result.sets);
 
     // 면책 문구
     var disc = document.getElementById('rec-disclaimer');
-    if (disc) disc.textContent = result.disclaimer;
+    if (disc) {
+      var partial = result.sets.length < options.count
+        ? '요청한 ' + options.count + '세트 중 만들 수 있는 서로 다른 조합은 ' + result.sets.length + '세트입니다. ' : '';
+      disc.textContent = partial + result.disclaimer;
+    }
+    if (action && action.preview) return;
 
     // 기록 저장
     _history.unshift({
       id:        Date.now(),
-      sets:      result.sets,
+      sets:      result.sets.slice(),
+      targetRound: _data[0].round + 1,
+      modelVersion: result.modelVersion,
       algorithm: _state.algorithm,
       pinned:    _state.pinned.slice(),
       excluded:  _state.excluded.slice(),
@@ -600,8 +627,14 @@ window.LottoRecommend = (function () {
   function _regenSet(idx) {
     if (!_state.results) return;
     var options = { pinned: _state.pinned.slice(), excluded: _state.excluded.slice(), count: 1 };
-    var result  = _runAlgo(options);
+    options.keepSets = _state.results.filter(function (_, i) { return i !== idx; }).map(function (s) { return s.numbers; });
+    options.skipSets = [_state.results[idx].numbers];
+    var result = _runAlgo(options);
     if (!result) return;
+    if (!result.sets.length) {
+      _toast('현재 조건에서 교체할 다른 조합이 없습니다.', 'info');
+      return;
+    }
     _state.results[idx] = result.sets[0];
     _renderResults(_state.results);
   }
@@ -625,7 +658,7 @@ window.LottoRecommend = (function () {
       }
     } catch (e) {
       console.error('[Recommend] 알고리즘 실행 오류:', e);
-      _toast('번호 생성 중 오류가 발생했습니다.', 'error');
+      _toast(e instanceof RangeError ? e.message : '번호 생성 중 오류가 발생했습니다.', 'error');
       return null;
     }
   }

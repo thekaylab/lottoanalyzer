@@ -575,50 +575,32 @@
     // ─────────────────────────────────────────
     // [카드 3] AI 추천번호 동적 생성 및 렌더링
     // ─────────────────────────────────────────
+    var result = Pred.generateAIMix(data, { count: 5 });
+    _setText('weekly-target', result.targetRound + '회');
     var recContainer = document.querySelector('.card--recommend .recommend-sets');
     if (recContainer) {
-      // AI Mix 알고리즘을 사용해 번호 3세트 생성
-      var result = Pred.generateAIMix(data, { count: 3, pinned: [], excluded: [] });
-      if (result && result.sets && result.sets.length >= 3) {
-        recContainer.innerHTML = '';
-        var labels = ['A세트', 'B세트', 'C세트'];
-        
-        result.sets.forEach(function (set, idx) {
-          // 통계 균형 지표 기반 가상의 점수 도출 (예: 55 ~ 95 사이)
-          var score = 60 + Math.floor(Math.random() * 30);
-          var sum = set.numbers.reduce(function (a, b) { return a + b; }, 0);
-          if (sum >= 100 && sum <= 180) score += 5; // 적정 합계 보너스
+      recContainer.innerHTML = '';
+      result.sets.forEach(function (set, idx) {
+        var setDiv = document.createElement('div');
+        setDiv.className = 'recommend-set';
 
-          var setDiv = document.createElement('div');
-          setDiv.className = 'recommend-set';
+        var labelSpan = document.createElement('span');
+        labelSpan.className = 'set-label';
+        labelSpan.textContent = String.fromCharCode(65 + idx) + '세트';
 
-          var labelSpan = document.createElement('span');
-          labelSpan.className = 'set-label';
-          labelSpan.textContent = labels[idx];
-
-          var ballsDiv = document.createElement('div');
-          ballsDiv.className = 'set-balls';
-          ballsDiv.setAttribute('role', 'list');
-          ballsDiv.setAttribute('aria-label', labels[idx] + ' 추천 번호');
-          set.numbers.forEach(function (num) {
-            var ball = Utils.createBallElement(num);
-            ballsDiv.appendChild(ball);
-          });
-
-          var scoreDiv = document.createElement('div');
-          scoreDiv.className = 'set-score';
-          scoreDiv.innerHTML = '<span class="score-label">적중 예상</span>'
-            + '<span class="score-bar" aria-hidden="true">'
-            + '<span class="score-fill" style="width: ' + score + '%"></span>'
-            + '</span>'
-            + '<span class="score-value">' + score + '%</span>';
-
-          setDiv.appendChild(labelSpan);
-          setDiv.appendChild(ballsDiv);
-          setDiv.appendChild(scoreDiv);
-          recContainer.appendChild(setDiv);
+        var ballsDiv = document.createElement('div');
+        ballsDiv.className = 'set-balls';
+        ballsDiv.setAttribute('role', 'list');
+        ballsDiv.setAttribute('aria-label', labelSpan.textContent + ' 추천 번호');
+        set.numbers.forEach(function (num) {
+          var ball = Utils.createBallElement(num);
+          ballsDiv.appendChild(ball);
         });
-      }
+
+        setDiv.appendChild(labelSpan);
+        setDiv.appendChild(ballsDiv);
+        recContainer.appendChild(setDiv);
+      });
     }
 
     // ─────────────────────────────────────────
@@ -673,10 +655,13 @@
       
       var oddBar = document.querySelector('.ratio-bar-odd');
       var evenBar = document.querySelector('.ratio-bar-even');
-      if (oddBar) oddBar.style.width = oddPct.toFixed(0) + '%';
+      if (oddBar) {
+        oddBar.style.width = oddPct.toFixed(0) + '%';
+        oddBar.parentNode.setAttribute('aria-valuenow', oddPct.toFixed(0));
+      }
       if (evenBar) evenBar.style.width = evenPct.toFixed(0) + '%';
 
-      var pctTxts = document.querySelectorAll('.ratio-stats .ratio-labels-row:nth-of-type(1) .ratio-pct');
+      var pctTxts = document.querySelectorAll('.ratio-row[aria-label="홀짝 비율"] + .ratio-labels-row .ratio-pct');
       if (pctTxts.length >= 2) {
         pctTxts[0].textContent = oddPct.toFixed(0) + '%';
         pctTxts[1].textContent = evenPct.toFixed(0) + '%';
@@ -690,10 +675,13 @@
 
       var lowBar = document.querySelector('.ratio-bar-low');
       var highBar = document.querySelector('.ratio-bar-high');
-      if (lowBar) lowBar.style.width = lowPct.toFixed(0) + '%';
+      if (lowBar) {
+        lowBar.style.width = lowPct.toFixed(0) + '%';
+        lowBar.parentNode.setAttribute('aria-valuenow', lowPct.toFixed(0));
+      }
       if (highBar) highBar.style.width = highPct.toFixed(0) + '%';
 
-      var pctTxts = document.querySelectorAll('.ratio-stats .ratio-labels-row:nth-of-type(2) .ratio-pct');
+      var pctTxts = document.querySelectorAll('.ratio-row[aria-label="고저 비율"] + .ratio-labels-row .ratio-pct');
       if (pctTxts.length >= 2) {
         pctTxts[0].textContent = lowPct.toFixed(0) + '%';
         pctTxts[1].textContent = highPct.toFixed(0) + '%';
@@ -716,7 +704,11 @@
           var totalCount = rangeStats.reduce(function (acc, r) { return acc + r.total; }, 0);
           var sharePct = totalCount > 0 ? (stat.total / totalCount) * 100 : 0;
 
-          if (bar) bar.style.height = heightPct.toFixed(0) + '%';
+          col.querySelector('.range-label').textContent = stat.label;
+          if (bar) {
+            bar.style.height = heightPct.toFixed(0) + '%';
+            bar.setAttribute('aria-label', stat.label + '번 ' + sharePct.toFixed(0) + '%');
+          }
           if (pctSpan) pctSpan.textContent = sharePct.toFixed(0) + '%';
         }
       });
@@ -725,67 +717,13 @@
     // ─────────────────────────────────────────
     // [카드 7] AI 추천 사유 텍스트 및 인사이트 동적 갱신
     // ─────────────────────────────────────────
-    // 최근 50회차 통계 구동
-    var recentData = data.slice(0, 50);
-    var rFreq = Analysis.calcFrequency(recentData);
-    var rFreqList = [];
-    rFreq.forEach(function (c, n) { rFreqList.push({ n: n, c: c }); });
-    rFreqList.sort(function (a, b) { return b.c - a.c; });
-
-    var topNum = rFreqList[0].n; // 최근 50회 최빈 번호
-    var secondNum = rFreqList[1].n; // 2순위
-    
-    // 장기 미출현 1순위
-    var longest = Analysis.calcLongestAbsent(data);
-    var coldNum = longest.length > 0 ? longest[0].number : 11;
-
-    // 평균 합계 및 홀짝 비율 산출
-    var sumSum = recentData.reduce(function (acc, cur) {
-      return acc + cur.numbers.reduce(function (a, b) { return a + b; }, 0);
-    }, 0);
-    var avgSumVal = recentData.length > 0 ? Math.round(sumSum / recentData.length) : 138;
-
-    // 텍스트 블록 갱신
-    var quote = document.querySelector('.ai-quote');
-    if (quote) {
-      quote.innerHTML = '최근 50회차 데이터를 분석한 결과, <strong>' + topNum + '번</strong>이 가장 높은 출현 빈도를 보이며, '
-        + '<strong>' + secondNum + '번</strong>과 함께 강한 출현 흐름이 확인됩니다. 홀짝 비율은 평균적으로 균형을 이루었으며, '
-        + '번호 합계 <strong>130~170</strong> 범위(평균 ' + avgSumVal + ')에서 당첨이 주로 집중 발생했습니다.';
-    }
-
-    // 추천 근거 태그 갱신
-    var tags = document.querySelectorAll('.ai-reason-tags .reason-tag');
-    if (tags.length >= 5) {
-      tags[0].innerHTML = '<span class="tag-icon" aria-hidden="true">🔥</span><span>' + topNum + '번 최근 최다 출현</span>';
-      tags[1].innerHTML = '<span class="tag-icon" aria-hidden="true">📈</span><span>' + secondNum + '번 상승 트렌드</span>';
-      tags[4].innerHTML = '<span class="tag-icon" aria-hidden="true">❄️</span><span>' + coldNum + '번 장기 미출현</span>';
-    }
-
-    // 통계 인사이트 목록 갱신
-    var insights = document.querySelectorAll('.ai-insights .insight-item p');
-    if (insights.length >= 3) {
-      // 01: 홀짝 균형 조합 확률 계산
-      var oddEvenRecent = Analysis.calcOddEvenStats(recentData);
-      var balRounds = recentData.filter(function (r) {
-        var odd = r.numbers.filter(function (n) { return n % 2 !== 0; }).length;
-        return odd === 3 || odd === 4 || odd === 2; // 균형 범위
-      }).length;
-      var balPct = recentData.length > 0 ? Math.round((balRounds / recentData.length) * 100) : 75;
-      insights[0].innerHTML = '최근 50회차 중 <strong>' + balRounds + '회(' + balPct + '%)</strong>에서 홀짝 비율이 균형(3:3 또는 4:2, 2:4)을 유지함';
-
-      // 02: 번호 합계 적정 확률 계산
-      var sumRangeRounds = recentData.filter(function (r) {
-        var sum = r.numbers.reduce(function (a, b) { return a + b; }, 0);
-        return sum >= 100 && sum <= 180;
-      }).length;
-      var sumPct = recentData.length > 0 ? Math.round((sumRangeRounds / recentData.length) * 100) : 70;
-      insights[1].innerHTML = '번호 합계가 <strong>100~180</strong> 적정 확률 구간에서 출현할 확률 <strong>' + sumPct + '%</strong>';
-
-      // 03: 연속번호 출현 확률 계산
-      var consecutiveRecent = Analysis.calcConsecutiveStats(recentData);
-      var consPct = consecutiveRecent ? Math.round(consecutiveRecent.consecutiveRate * 100) : 45;
-      insights[2].innerHTML = '연속 번호 패턴은 최근 50회차 기준 <strong>' + consPct + '%</strong>의 당첨 회차에 어김없이 등장함';
-    }
+    _setText('weekly-basis', data[data.length - 1].round + '~' + result.basisRound + '회 본번호와 최근 ' + Math.min(52, data.length)
+      + '회 출현 이력을 비교했습니다. 보너스 번호는 제외합니다.');
+    var weights = result.mix.map(function (v) { return (100 * v).toFixed(1) + '%'; });
+    _setText('weekly-weights', '직전 ' + result.validationRounds + '회 순차 검증에 따른 모형 비중 · 균등 '
+      + weights[0] + ' / 누적 ' + weights[1] + ' / 최근 ' + weights[2]);
+    var coverage = new Set(result.sets.flatMap(function (set) { return set.numbers; })).size;
+    _setText('weekly-selection', result.sets[0].reason + ' 이번 5세트에는 서로 다른 번호 ' + coverage + '개가 들어 있습니다.');
   }
 
   /**

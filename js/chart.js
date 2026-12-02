@@ -147,6 +147,7 @@ window.LottoChart = (function () {
    * @returns {Chart|null}
    */
   function _create(id, config) {
+    if (typeof window.Chart !== 'function') return null;
     var canvas = document.getElementById(id);
     if (!canvas) {
       console.warn('[LottoChart] canvas#' + id + ' 를 찾을 수 없습니다.');

@@ -231,21 +231,6 @@ window.LottoPrediction = (function () {
     return '홀짝·저고·합계·구간 균형 최적화. ' + covered.join(' · ') + ' 분포.' + _pinnedNote(pinned) + ' ' + _basicStats(nums) + '.';
   }
 
-  function _reasonAIMix(nums, perNumScores, pinned) {
-    var topNum = nums.reduce(function (best, n) {
-      return (perNumScores.get(n).composite > perNumScores.get(best).composite) ? n : best;
-    }, nums[0]);
-    var mostAbsent = nums.reduce(function (best, n) {
-      return (perNumScores.get(n).absentFor > perNumScores.get(best).absentFor) ? n : best;
-    }, nums[0]);
-    var absentFor = perNumScores.get(mostAbsent).absentFor;
-    return '출현빈도(30%)·최근출현(25%)·미출현보정(20%)·기본확률(25%) 복합 AI 추천. '
-      + topNum + '번 종합점수 최상위.'
-      + (absentFor > 3 ? ' ' + mostAbsent + '번 ' + absentFor + '회 미출현.' : '')
-      + _pinnedNote(pinned) + ' ' + _basicStats(nums) + '.';
-  }
-
-
   // ─────────────────────────────────────────────────────────────
   // 6. 알고리즘 1: 완전 랜덤
   // ─────────────────────────────────────────────────────────────
@@ -370,108 +355,116 @@ window.LottoPrediction = (function () {
   // 10. 알고리즘 5: AI Mix
   // ─────────────────────────────────────────────────────────────
 
-  function generateAIMix(data, options) {
-    if (!data || data.length === 0) return generateBalanced(data, options);
-    var o    = _resolveOptions(options);
-    var pool = _buildPool(o);
-
-    var A = window.LottoAnalysis;
-    var coMatrix = (A && A.calcCoOccurrenceMatrix) ? A.calcCoOccurrenceMatrix(data, 0) : null;
-    var perNumScores = _computePerNumberScores(data, pool);
-
-    // pool 내 번호만 가중치
-    var weights = new Map();
-    pool.forEach(function (n) {
-      var s = perNumScores.get(n);
-      weights.set(n, (s ? s.composite : 0.25) + 0.05);
-    });
-
-    var sets = [];
-    for (var s = 0; s < o.count; s++) {
-      var best = null, bestTotal = -Infinity;
-      for (var attempt = 0; attempt < 120; attempt++) {
-        var picked = _weightedSample(weights, 6 - o.pinned.length);
-        var nums   = _finalizeSet(picked, o.pinned);
-        var total  = _balanceScore(nums) + _aiBonus(nums, perNumScores, coMatrix);
-        if (total > bestTotal) { bestTotal = total; best = nums; }
-      }
-      sets.push({ numbers: best, reason: _reasonAIMix(best, perNumScores, o.pinned) });
+  // 한 회차의 확률은 여섯 번호의 가중치 곱을 가능한 모든 조합의 가중치 합으로 나눈 값이다.
+  // sums[k]는 지금까지 본 번호로 만들 수 있는 k개 조합의 가중치 합이다.
+  function _logDrawProbability(weights, winners) {
+    const sums = [1, 0, 0, 0, 0, 0, 0];
+    for (const n of ALL_NUMBERS) {
+      for (let k = 6; k >= 1; k--) sums[k] += weights[n] * sums[k - 1];
     }
-    return { type: 'ai-mix', label: 'AI Mix', disclaimer: DISCLAIMER, sets: sets };
+    return winners.reduce((score, n) => score + Math.log(weights[n]), 0) - Math.log(sums[6]);
   }
 
-  /**
-   * 각 번호의 복합 점수를 계산한다 (이월수 및 최근 트렌드 가중치 포함)
-   */
-  function _computePerNumberScores(data, pool) {
-    var A = window.LottoAnalysis;
-    var freqAll    = A ? A.calcFrequency(data, 0)  : _calcFreqFallback(data, 0);
-    var maxFreqAll = Math.max.apply(null, Array.from(freqAll.values())) || 1;
-    var freqRecent    = A ? A.calcFrequency(data, 15) : _calcFreqFallback(data, 15);
-    var maxFreqRecent = Math.max.apply(null, Array.from(freqRecent.values())) || 1;
-    var absentList = A ? A.calcLongestAbsent(data) : _calcAbsentFallback(data);
-    var absentMap  = new Map(absentList.map(function (a) { return [a.number, a.absentFor]; }));
-    var maxAbsent  = Math.max.apply(null, Array.from(absentMap.values())) || 1;
-
-    // 직전 회차 당첨 번호 (이월수 가중치)
-    var lastRoundNums = (data && data.length > 0) ? data[0].numbers : [];
-
-    var result = new Map();
-    (pool || ALL_NUMBERS).forEach(function (n) {
-      var freqScore    = (freqAll.get(n)    || 0) / maxFreqAll;
-      var recentScore  = (freqRecent.get(n) || 0) / maxFreqRecent;
-      var absentScore  = (absentMap.get(n)  || 0) / maxAbsent;
-      var isCarryover  = lastRoundNums.indexOf(n) !== -1;
-      var carryBonus   = isCarryover ? 0.25 : 0;
-
-      var composite   = freqScore * 0.25 + recentScore * 0.25 + absentScore * 0.15 + carryBonus + 0.10;
-      result.set(n, {
-        composite: composite,
-        freqCount: freqAll.get(n) || 0,
-        absentFor: absentMap.get(n) || 0,
-        isCarryover: isCarryover
-      });
-    });
-    return result;
+  // 52회의 균등 사전 관측값으로 작은 표본을 보정한 뒤 번호별 출현 오즈를 구한다.
+  function _odds(counts, rounds) {
+    const priorHits = 52 * 6 / 45;
+    return counts.map(hits => (hits + priorHits) / (rounds - hits + 52 - priorHits));
   }
 
-  function _aiBonus(nums, perNumScores, coMatrix) {
-    var bonus = 0;
-    nums.forEach(function (n) {
-      var s = perNumScores.get(n);
-      if (s) bonus += s.composite * 15;
-    });
-    bonus += _uniqueLastDigits(nums) * 5;
+  function _weeklyModel(data) {
+    const all = Array(46).fill(0), recent = Array(46).fill(0);
+    const validation = Math.min(104, Math.max(0, data.length - 52));
+    const gain = [0, 0, 0]; // 균등, 누적, 최근 52회의 균등 대비 로그 우도
+    const logUniform = -Math.log(8145060);
+    let seen = 0;
+    for (let i = data.length - 1; i >= 0; i--, seen++) {
+      const winners = data[i].numbers;
+      if (i < validation) {
+        gain[1] += _logDrawProbability(_odds(all, seen), winners) - logUniform;
+        gain[2] += _logDrawProbability(_odds(recent, 52), winners) - logUniform;
+      }
+      for (const n of winners) { all[n]++; recent[n]++; }
+      if (seen >= 52) for (const n of data[i + 52].numbers) recent[n]--;
+    }
+    const peak = Math.max(...gain);
+    const evidence = gain.map(g => Math.exp(g - peak));
+    const total = evidence.reduce((a, b) => a + b);
+    const mix = evidence.map(v => v / total);
+    const longOdds = _odds(all, seen), shortOdds = _odds(recent, Math.min(52, seen));
+    // 균등 모형은 모든 조합에 같은 상수를 더하므로 순위식에서 생략한다.
+    const score = all.map((_, n) => mix[1] * Math.log(longOdds[n]) + mix[2] * Math.log(shortOdds[n]));
+    return { score, mix, validation, spread: validation < 104 || Math.max(gain[1], gain[2]) < Math.log(10) };
+  }
 
-    // 1. 궁합수(동시 출현 빈도 행렬) 점수 산출
-    if (coMatrix) {
-      var pairScore = 0;
-      for (var i = 0; i < nums.length - 1; i++) {
-        for (var j = i + 1; j < nums.length; j++) {
-          var pairKey = nums[i] + '-' + nums[j];
-          pairScore += (coMatrix.get(pairKey) || 0);
+  // 번호를 사용 횟수, 모형 점수 순으로 정렬한다. 같은 깊이에서 뒤로 갈수록
+  // 가능한 최선의 조합도 나빠지므로 이미 찾은 해보다 나쁜 가지는 건너뛴다.
+  function _bestWeeklySet(pool, pinned, used, model, blocked) {
+    const need = 6 - pinned.length;
+    const ranked = pool.map(n => ({ n, uses: model.spread ? used[n] : 0, score: model.score[n] }))
+      .sort((a, b) => a.uses - b.uses || b.score - a.score || a.n - b.n);
+    let best = null, bestUses = Infinity, bestScore = -Infinity;
+    const picked = [];
+    function search(start, left, uses, score) {
+      if (!left) {
+        const numbers = _finalizeSet(picked, pinned);
+        if (!blocked.has(numbers.join(',')) && (uses < bestUses || (uses === bestUses && score > bestScore))) {
+          best = numbers; bestUses = uses; bestScore = score;
         }
+        return;
       }
-      bonus += Math.min(pairScore * 0.2, 25); // 최대 +25점
+      for (let i = start; i <= ranked.length - left; i++) {
+        let minUses = uses, maxScore = score;
+        for (let j = i; j < i + left; j++) {
+          minUses += ranked[j].uses;
+          maxScore += ranked[j].score;
+        }
+        if (minUses > bestUses || (minUses === bestUses && maxScore <= bestScore)) break;
+        const item = ranked[i];
+        picked.push(item.n);
+        search(i + 1, left - 1, uses + item.uses, score + item.score);
+        picked.pop();
+      }
     }
-
-    // 2. 이월수 황금 비율 보너스 (직전 회차 번호 1~2개 포함 시 +12점)
-    var carryCount = nums.filter(function (n) {
-      var s = perNumScores.get(n);
-      return s && s.isCarryover;
-    }).length;
-
-    if (carryCount === 1 || carryCount === 2) bonus += 12;
-    else if (carryCount >= 4) bonus -= 15;
-
-    var consec = _consecutivePairs(nums);
-    if (consec === 1 || consec === 2) bonus += 8;
-    else if (consec >= 4) bonus -= 20;
-
-    return bonus;
+    search(0, need, 0, 0);
+    return best;
   }
 
-
+  function generateAIMix(data, options) {
+    if (!data || !data.length) return generateRandom(options);
+    const o = _resolveOptions(options);
+    if (!Number.isSafeInteger(o.count) || o.pinned.length > 6 ||
+        [...o.pinned, ...o.excluded].some(n => !Number.isInteger(n) || n < 1 || n > 45) ||
+        new Set([...o.pinned, ...o.excluded]).size !== o.pinned.length + o.excluded.length) {
+      throw new RangeError('고정·제외 번호 또는 세트 수를 확인해 주세요.');
+    }
+    const pool = _buildPool(o);
+    if (pool.length < 6 - o.pinned.length) throw new RangeError('사용 가능한 번호가 6개보다 적습니다.');
+    const model = _weeklyModel(data);
+    const used = Array(46).fill(0);
+    const blocked = new Set();
+    for (const numbers of (options && options.keepSets) || []) {
+      blocked.add(_finalizeSet(numbers, []).join(','));
+      for (const n of numbers) used[n]++;
+    }
+    for (const numbers of (options && options.skipSets) || []) blocked.add(_finalizeSet(numbers, []).join(','));
+    const targetRound = data[0].round + 1;
+    const sets = [];
+    while (sets.length < o.count) {
+      const numbers = _bestWeeklySet(pool, o.pinned, used, model, blocked);
+      if (!numbers) break;
+      blocked.add(numbers.join(','));
+      for (const n of numbers) used[n]++;
+      const reason = model.spread
+        ? '세트 간 겹침을 줄인 뒤 누적·최근 출현 점수가 높은 조합을 선택했습니다.'
+        : '누적·최근 출현 점수를 합산해 서로 다른 조합을 높은 점수 순으로 선택했습니다.';
+      sets.push({ numbers, reason: targetRound + '회 추천 · ' + reason });
+    }
+    return {
+      type: 'ai-mix', label: '주간 분석', disclaimer: DISCLAIMER, sets, targetRound,
+      basisRound: data[0].round, modelVersion: 'weekly-v1', mix: model.mix,
+      validationRounds: model.validation, spread: model.spread
+    };
+  }
 
   // ─────────────────────────────────────────────────────────────
   // 11. 전체 알고리즘 일괄 실행

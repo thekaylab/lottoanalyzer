@@ -267,6 +267,9 @@ window.LottoAnalysis = (function () {
     var avgOdd = _mean(oddCounts);
     return {
       distribution: distribution,
+      odd: _sum(oddCounts),
+      even: slice.length * 6 - _sum(oddCounts),
+      total: slice.length * 6,
       avgOdd:       Math.round(avgOdd * 100) / 100,
       avgEven:      Math.round((6 - avgOdd) * 100) / 100,
       totalRounds:  slice.length,
@@ -316,6 +319,9 @@ window.LottoAnalysis = (function () {
     var avgLow = _mean(lowCounts);
     return {
       distribution: distribution,
+      low: _sum(lowCounts),
+      high: slice.length * 6 - _sum(lowCounts),
+      total: slice.length * 6,
       avgLow:       Math.round(avgLow * 100) / 100,
       avgHigh:      Math.round((6 - avgLow) * 100) / 100,
       totalRounds:  slice.length,
